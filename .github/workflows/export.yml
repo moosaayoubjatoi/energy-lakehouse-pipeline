@@ -1,0 +1,51 @@
+# Copies the gold tables from Databricks to CSV files every evening.
+#
+# The Databricks job (bronze -> silver -> gold) runs at 20:00 Berlin time.
+# This workflow runs afterwards, reads the gold tables through the
+# Databricks SQL Statement API and stores the CSV files on a separate branch
+# called "data" (one commit, replaced each run) so main stays small.
+# The Streamlit page reads the CSV files from that branch.
+
+name: export
+
+on:
+  schedule:
+    - cron: "40 19 * * *"   # 19:40 UTC = 20:40 Berlin in winter, 21:40 in summer
+  workflow_dispatch:         # allows a manual run from the Actions tab
+
+permissions:
+  contents: write            # needed to push the data branch
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install requests pytest
+
+      - name: Unit tests
+        run: python -m pytest -q
+
+      - name: Export gold tables from Databricks
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+        run: python export/export_gold.py
+
+      - name: Upload CSV files to the data branch
+        run: |
+          mkdir /tmp/data-branch && cp data/*.csv /tmp/data-branch/
+          cd /tmp/data-branch
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Data update $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data
