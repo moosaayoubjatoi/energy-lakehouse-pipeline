@@ -4,6 +4,8 @@
 answers this for Germany, hour by hour, built on a Databricks lakehouse
 pipeline (bronze → silver → gold) that runs by itself every evening.
 
+**Live page: [cheap-green-power.streamlit.app](https://cheap-green-power.streamlit.app)**
+
 ![Dashboard](docs/dashboard.jpg)
 
 ## How it works
